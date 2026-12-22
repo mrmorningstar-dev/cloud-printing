@@ -25,7 +25,9 @@ if ($Remove) {
         if ($i) { Start-Sleep 1 }
         Remove-PrinterPort -Name $file -ErrorAction SilentlyContinue
     }
-    if (Get-PrinterPort -Name $file -ErrorAction SilentlyContinue) { throw "Windows still uses the port $file." }
+    if (Get-PrinterPort -Name $file -ErrorAction SilentlyContinue) {
+        Write-Host "Windows still holds the unused port $file. It does no harm; run this again later to remove it."
+    }
     Write-Host "Removed. The folder $folder stays."
     exit
 }
