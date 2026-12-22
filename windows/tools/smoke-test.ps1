@@ -28,7 +28,7 @@ $others = (Get-Acl $data).Access.IdentityReference.Value |
 Check "only Windows, administrators and the service can open the data: $others" (-not $others)
 
 # A printer that writes to a file without asking.
-$folder = Join-Path $env:TEMP ([guid]::NewGuid())
+$folder = "$env:SystemDrive\cloud-printing-smoke-test" # the spooler does not know the short names in TEMP
 $null = New-Item -ItemType Directory $folder
 $result = "$folder\result.pdf"
 Add-PrinterPort -Name $result
@@ -54,6 +54,8 @@ $lines = & $exe print "$folder\request.json" | Out-String
 Write-Host $lines
 Check 'three pages fill two sides' ($lines -match '(?s)started \d+\s+page\s+page\s+done')
 for ($i = 0; $i -lt 30 -and (Get-PrintJob -PrinterName 'Smoke test'); $i++) { Start-Sleep 1 }
+Get-PrintJob -PrinterName 'Smoke test' | Format-List Id, JobStatus, PagesPrinted, TotalPages, Size
+Get-ChildItem $folder | Format-Table Name, Length
 Check 'Windows printed it' ((Test-Path $result) -and (Get-Item $result).Length -gt 500)
 
 Install # an update while the service runs
