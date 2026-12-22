@@ -1,7 +1,7 @@
 # Everything needed to run the backend on one computer. For development only:
 # the passwords are public, and nothing here uses HTTPS.
 #   docker compose up --build
-# API docs: http://localhost:8000/docs    Emails: http://localhost:8025
+# Website: http://localhost:3000    Emails: http://localhost:8025    API: http://localhost:8000/docs
 name: cloud-printing
 
 x-app: &app
@@ -12,9 +12,10 @@ x-app: &app
     REDIS_URL: redis://redis:6379/0
     SECRET_KEY: development-only-development-only-0000
     WEB_URL: http://localhost:3000
+    EXTRA_ORIGINS: '["http://localhost:3001"]' # `npm run dev` in the web folder
     COOKIE_SECURE: "false"
     S3_ENDPOINT_URL: http://storage:8333
-    S3_PUBLIC_ENDPOINT_URL: http://localhost:8333
+    S3_PUBLIC_ENDPOINT_URL: http://localhost:3000
     S3_ACCESS_KEY: local-access-key
     S3_SECRET_KEY: local-secret-key
     SMTP_HOST: mail
@@ -22,6 +23,18 @@ x-app: &app
     SMTP_STARTTLS: "false"
 
 services:
+  web:
+    image: cloud-printing-web
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+      args: { SERVER: "http://localhost:3000" }
+    environment:
+      SITE_ADDRESS: ":3000"
+      TRUSTED_PROXIES: private_ranges
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+
   api:
     <<: *app
     ports: ["127.0.0.1:8000:8000"]

@@ -30,6 +30,7 @@ os.environ |= {
     "S3_ENDPOINT_URL": f"http://127.0.0.1:{S3_PORT}",
     "S3_ACCESS_KEY": "test",
     "S3_SECRET_KEY": "test",
+    "PROXY_SECRET": "test-proxy-secret",
     "SMTP_HOST": "",
 }
 

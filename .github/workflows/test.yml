@@ -34,7 +34,30 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest
-      - run: docker build .
+
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The runner has Node.js 24 or newer.
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      # As Vercel builds it.
+      - run: npm run build
+        env: { VERCEL: "1", BACKEND_URL: "http://localhost:3000" }
+      - run: npx playwright install --with-deps chromium
+      # The same web server and backend that a real server gets.
+      - run: docker compose up --build --detach
+        working-directory: backend
+      - run: curl --retry 30 --retry-delay 2 --retry-all-errors --fail --silent http://localhost:3000/readyz
+      - run: npm run e2e -- --trace off
+      - if: failure()
+        run: docker compose logs --tail 100
+        working-directory: backend
 
   windows:
     runs-on: windows-latest
@@ -53,7 +76,7 @@ jobs:
       - run: tools/smoke-test.ps1 -Installer (Resolve-Path dist/CloudPrintingSetup.exe)
 
   release:
-    needs: [backend, windows]
+    needs: [backend, website, windows]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5

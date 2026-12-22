@@ -19,7 +19,12 @@ import websockets
 PRINTERS = [
     {
         "local_name": "Fake Colour Laser",
-        "capabilities": {"color": True, "duplex": True, "paper_sizes": ["A4", "A3", "Letter"]},
+        "capabilities": {
+            "color": True,
+            "duplex": True,
+            "paper_sizes": ["A4", "A3", "Letter"],
+            "trays": ["Tray 1", "Tray 2"],
+        },
     },
     {
         "local_name": "Fake Mono Inkjet",
@@ -29,10 +34,10 @@ PRINTERS = [
 
 
 class FakeAgent:
-    def __init__(self, api: str, folder: Path, check_seconds: float):
+    def __init__(self, api: str, folder: Path, check_seconds: float, seconds: float = 0):
         self.http = httpx.AsyncClient(base_url=f"{api}/v1", timeout=30)
         self.live_url = api.replace("http", "ws", 1) + "/v1/live"
-        self.folder, self.check_seconds = folder, check_seconds
+        self.folder, self.check_seconds, self.seconds = folder, check_seconds, seconds
         self.secret_file, self.record_file = folder / "secret.txt", folder / "started.json"
         self.token = ""
         self.wake = asyncio.Event()
@@ -83,6 +88,7 @@ class FakeAgent:
         if job["job_id"] in started or not await self.report(job, "printing"):
             return
         self.record_file.write_text(json.dumps([*started, job["job_id"]]))
+        await asyncio.sleep(self.seconds)
         (self.folder / f"{job['job_id']}.pdf").write_bytes(file.content)
         await self.report(job, "completed")
         print(f"Printed {job['title']!r} on {job['local_name']}", flush=True)
@@ -123,6 +129,7 @@ if __name__ == "__main__":
     parser.add_argument("--api", default="http://localhost:8000")
     parser.add_argument("--folder", type=Path, default=Path("fake-agent"))
     parser.add_argument("--check-seconds", type=float, default=60)
+    parser.add_argument("--seconds", type=float, default=0, help="how long each job prints")
     args = parser.parse_args()
     with contextlib.suppress(KeyboardInterrupt):
-        asyncio.run(FakeAgent(args.api, args.folder, args.check_seconds).run())
+        asyncio.run(FakeAgent(args.api, args.folder, args.check_seconds, args.seconds).run())

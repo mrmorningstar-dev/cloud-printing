@@ -40,6 +40,19 @@ async def test_wrong_logins_look_the_same_and_are_limited(owner):
     assert codes[0] == 401 and codes[-1] == 429
 
 
+async def test_visitors_of_a_website_elsewhere_have_their_own_limits():
+    async def sign_ups(secret: str, visitor: str) -> list[int]:
+        web = client(**ORIGIN, **{"X-Proxy-Secret": secret, "X-Visitor-IP": visitor})
+        body = {"email": "not-an-account@example.com", "password": PASSWORD, "name": "X"}
+        return [(await web.post("/auth/register", json=body)).status_code for _ in range(11)]
+
+    assert (await sign_ups("test-proxy-secret", "198.51.100.1"))[-1] == 429
+    assert (await sign_ups("test-proxy-secret", "198.51.100.2"))[0] == 202
+    # Without the right secret, a made-up address does not help.
+    assert (await sign_ups("wrong", "198.51.100.3"))[-1] == 429
+    assert (await sign_ups("wrong", "198.51.100.4"))[0] == 429
+
+
 async def test_password_reset_signs_out_everywhere(owner, mails):
     web = client(**ORIGIN)
     await web.post("/auth/forgot-password", json={"email": "owner@example.com"})

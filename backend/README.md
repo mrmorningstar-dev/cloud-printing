@@ -1,7 +1,7 @@
 # Cloud printing backend
 
-The API and background worker of the cloud printing service. The Windows program and the
-website, which come next, only talk to this API.
+The API and background worker of the cloud printing service. The [Windows program](../windows)
+and the [website](../web) only talk to this API.
 
 ## Run it
 
@@ -14,6 +14,7 @@ docker compose up --build
 
 | Address | What it is |
 | --- | --- |
+| http://localhost:3000 | The website |
 | http://localhost:8000/docs | Every API endpoint |
 | http://localhost:8025 | Emails the backend sends, such as the sign-up link |
 
@@ -28,8 +29,8 @@ It needs [uv](https://docs.astral.sh/uv/getting-started/installation/).
 uv run python -m tools.fake_agent
 ```
 
-It shows a pairing link. The website does not exist yet, so approve the code with
-`POST /v1/pairings/{code}/approve` while signed in.
+It shows a link. Open it and sign in to connect the pretend PC. Add `--seconds 10` to watch a
+job print for longer.
 
 ## Tests
 
@@ -55,9 +56,8 @@ uv run ruff check .
 
 ## Rules for clients
 
-- **Website:** sign-in uses a cookie, so send requests with `credentials: "include"`. The site's
-  address must be in `WEB_URL` or `EXTRA_ORIGINS`, and it must share a parent domain with the API
-  (for example `app.example.com` and `api.example.com`).
+- **Website:** sign-in uses a cookie, and the site and the API share one address
+  (`WEB_URL`). Requests that a browser sends from any other website are refused.
 - **Creating a job:** send an `Idempotency-Key` header with a new random value for each click on
   Print. Upload the file to the link in the answer, then call `/v1/jobs/{id}/uploaded`.
 - **Printer PC:** get a successful answer to `printing` *before* sending anything to the printer.
@@ -68,7 +68,7 @@ uv run ruff check .
 
 ## Run it on a server
 
-`docker-compose.prod.yml` runs everything on one Linux server with Docker. The setup script
+`docker-compose.prod.yml` runs the website and everything behind it on one Linux server with Docker. The setup script
 writes new passwords to `.env`, which only stays on the server, and starts everything.
 
 **With Tailscale**, no domain or open ports are needed. It can run next to other services:
@@ -82,14 +82,15 @@ Only devices in your Tailscale network can then open `https://SERVER.TAILNET.ts.
 the same address to everyone, use `tailscale funnel` with the same options instead of `serve`.
 
 **With a domain** that points to the server, and ports 80 and 443 open and not used by another
-program, the backend gets its own HTTPS certificate:
+program, the server gets its own HTTPS certificate:
 
 ```sh
-sh server-setup.sh api.example.com https://app.example.com
+sh server-setup.sh print.example.com
 ```
 
 To move from Tailscale to a domain, change `COMPOSE_FILE` to `docker-compose.prod.yml` in `.env`,
-set `API_DOMAIN` and `WEB_URL`, and run `docker compose up -d`.
+set `API_DOMAIN`, and run `docker compose up -d --build`. Printer PCs remember the old address, so
+install the program from the new address on them.
 
 **Automatic updates:** GitHub tests every push to `main`. When all tests pass, it moves the `release`
 branch to that commit. A server that follows this branch installs it within a few minutes:

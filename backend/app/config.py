@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     web_url: str = "http://localhost:3000"
     # Extra websites allowed to call the API from a browser, as a JSON list.
     extra_origins: list[str] = []
+    # Shared with the website when it runs somewhere else (Vercel) and passes requests on.
+    # Its requests all come from a few addresses, so it also tells us who the visitor is.
+    proxy_secret: SecretStr = SecretStr("")
     cookie_secure: bool = True
 
     s3_endpoint_url: str | None = None

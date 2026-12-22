@@ -35,6 +35,7 @@ def printer_view(up: UserPrinter) -> dict:
         "id": p.id,
         "name": p.display_name,
         "role": up.role,
+        "owner_name": up.owner_name,
         "online": up.online,
         "enabled": p.enabled,
         "installed": p.available,

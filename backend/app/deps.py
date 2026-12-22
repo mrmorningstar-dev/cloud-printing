@@ -82,6 +82,7 @@ CurrentAgent = Annotated[Agent, Depends(current_agent)]
 class UserPrinter:
     printer: Printer
     role: str  # "owner", "manage" or "print"
+    owner_name: str
 
     @property
     def is_owner(self) -> bool:
@@ -103,8 +104,9 @@ async def printers_for(
 ) -> list[UserPrinter]:
     """Printers this user owns or was given. Printers of disconnected PCs are left out."""
     query = (
-        select(Printer, PrinterAccess.role)
+        select(Printer, PrinterAccess.role, User.name)
         .join(Printer.agent)
+        .join(User, User.id == Agent.owner_id)
         .outerjoin(
             PrinterAccess,
             (PrinterAccess.printer_id == Printer.id) & (PrinterAccess.email == user.email),
@@ -117,8 +119,8 @@ async def printers_for(
     if printer_id:
         query = query.where(Printer.id == printer_id)
     return [
-        UserPrinter(p, "owner" if p.agent.owner_id == user.id else role)
-        for p, role in (await db.execute(query)).all()
+        UserPrinter(p, "owner" if p.agent.owner_id == user.id else role, owner_name)
+        for p, role, owner_name in (await db.execute(query)).all()
     ]
 
 

@@ -5,19 +5,41 @@
 }
 
 {$SITE_ADDRESS} {
+	header X-Content-Type-Options nosniff
+
 	# Temporary upload and download links. The storage checks their signature itself.
 	handle /cloud-printing/* {
-		header X-Content-Type-Options nosniff
 		header Content-Security-Policy "default-src 'none'; sandbox"
 		request_body {
 			max_size 60MB
 		}
 		reverse_proxy storage:8333
 	}
-	handle {
+
+	@api path /v1/* /docs /docs/* /openapi.json /healthz /readyz
+	handle @api {
 		request_body {
 			max_size 1MB
 		}
 		reverse_proxy api:8000
+	}
+
+	# The website: plain files, one for each page.
+	handle {
+		root /srv
+		encode zstd gzip
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		header Referrer-Policy same-origin
+		@page not path /_next/static/*
+		header @page Cache-Control no-cache
+		# The name of these files changes with their content.
+		header /_next/static/* Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} {path}.html
+		file_server
+	}
+	handle_errors 404 {
+		root /srv
+		rewrite /404.html
+		file_server
 	}
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Keeps the backend on this server up to date. Every two minutes it looks for a new version
+# Keeps the website and the backend on this server up to date. Every two minutes it looks for a new version
 # on GitHub that passed all tests (the `release` branch), and installs it.
 #
 #   sudo sh auto-update.sh on       switch it on
@@ -87,8 +87,8 @@ run() {
 	# Stops here, and changes nothing, if someone edited the code on this server.
 	git merge --quiet --ff-only "$new"
 
-	if [ -e .deployed ] && git diff --quiet "$old" "$new" -- .; then
-		echo "Nothing changed in the backend."
+	if [ -e .deployed ] && git diff --quiet "$old" "$new" -- . ../web ../windows; then
+		echo "Nothing changed for the server."
 	else
 		# The running version keeps working until the new one is built.
 		docker compose build --quiet

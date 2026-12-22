@@ -1,3 +1,4 @@
+import hmac
 import uuid
 from datetime import timedelta
 from typing import Annotated
@@ -53,6 +54,11 @@ class ChangePassword(BaseModel):
 
 
 def client_ip(request: Request) -> str:
+    secret = get_settings().proxy_secret.get_secret_value()
+    given = request.headers.get("x-proxy-secret", "")
+    visitor = request.headers.get("x-visitor-ip")
+    if secret and visitor and hmac.compare_digest(given.encode(), secret.encode()):
+        return visitor[:64]
     return request.client.host if request.client else "unknown"
 
 

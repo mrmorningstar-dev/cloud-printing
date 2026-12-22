@@ -62,6 +62,7 @@ async def test_sharing_and_roles(owner, sign_up, printer):
     share = (await owner.post(url, json={"email": "Friend@example.com"})).json()
     [seen] = (await friend.get("/printers")).json()
     assert seen["role"] == "print" and "local_name" not in seen
+    assert seen["owner_name"] == "owner"
     assert (await friend.patch(f"/printers/{printer}", json={"name": "x"})).status_code == 403
     assert (await friend.post(f"/printers/{printer}/test")).status_code == 403
 

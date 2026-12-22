@@ -4,9 +4,8 @@
 #   sh server-setup.sh tailscale
 #       The server already uses Tailscale. No domain or open ports are needed.
 #
-#   sh server-setup.sh api.example.com https://app.example.com
-#       The server has its own domain, with ports 80 and 443 open. The first value is
-#       this server's address, and the second is the website's.
+#   sh server-setup.sh print.example.com
+#       The server has its own domain, with ports 80 and 443 open.
 set -eu
 cd "$(dirname "$0")"
 
@@ -21,17 +20,14 @@ if [ "${1:-}" = tailscale ]; then
 	[ -n "$name" ] || fail "Could not read this server's Tailscale name. Is MagicDNS switched on?"
 	files=docker-compose.prod.yml:docker-compose.tailscale.yml
 	# 8443 is one of the ports that Tailscale can also open to the internet later.
-	api=$name:8443
-	web=http://localhost:3000
-elif [ $# -eq 2 ]; then
-	case "$1" in *[!a-zA-Z0-9.-]*) fail "The first value must be a plain name, without https://" ;; esac
-	case "$2" in https://*) ;; *) fail "The second value must start with https://" ;; esac
+	address=$name:8443
+elif [ $# -eq 1 ]; then
+	case "$1" in *[!a-zA-Z0-9.-]*) fail "Write only the name, without https://" ;; esac
 	files=docker-compose.prod.yml
-	api=$1
-	web=$2
+	address=$1
 else
 	fail "Use: sh server-setup.sh tailscale
- or: sh server-setup.sh api.example.com https://app.example.com"
+ or: sh server-setup.sh print.example.com"
 fi
 [ ! -e .env ] || fail "The file .env already exists, so setup was done before.
 Edit it if needed, then run: docker compose up -d --build"
@@ -43,8 +39,7 @@ random() {
 umask 077
 cat >.env <<END
 COMPOSE_FILE=$files
-API_DOMAIN=$api
-WEB_URL=$web
+API_DOMAIN=$address
 LOCAL_PORT=$LOCAL_PORT
 SECRET_KEY=$(random)
 POSTGRES_PASSWORD=$(random)
@@ -56,7 +51,7 @@ SMTP_HOST=
 SMTP_PORT=587
 SMTP_USERNAME=
 SMTP_PASSWORD=
-MAIL_FROM=Cloud Printing <no-reply@${api%:*}>
+MAIL_FROM=Cloud Printing <no-reply@${address%:*}>
 END
 
 docker compose up -d --build
@@ -64,7 +59,7 @@ echo
 if [ "$1" = tailscale ]; then
 	echo "Started. Now give it an address with:"
 	echo "  sudo tailscale serve --bg --https=8443 http://127.0.0.1:$LOCAL_PORT"
-	echo "Then open https://$api/docs"
+	echo "Then open https://$address"
 else
-	echo "Started. Open https://$api/docs in a minute, once the HTTPS certificate is ready."
+	echo "Started. Open https://$address in a minute, once the HTTPS certificate is ready."
 fi
