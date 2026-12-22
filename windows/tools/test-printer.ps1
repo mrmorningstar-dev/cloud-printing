@@ -20,7 +20,12 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
 
 if ($Remove) {
     if (Get-Printer -Name $name -ErrorAction SilentlyContinue) { Remove-Printer -Name $name }
-    if (Get-PrinterPort -Name $file -ErrorAction SilentlyContinue) { Remove-PrinterPort -Name $file }
+    # Windows needs a moment to let go of the port after the printer is gone.
+    for ($i = 0; $i -lt 10 -and (Get-PrinterPort -Name $file -ErrorAction SilentlyContinue); $i++) {
+        if ($i) { Start-Sleep 1 }
+        Remove-PrinterPort -Name $file -ErrorAction SilentlyContinue
+    }
+    if (Get-PrinterPort -Name $file -ErrorAction SilentlyContinue) { throw "Windows still uses the port $file." }
     Write-Host "Removed. The folder $folder stays."
     exit
 }
