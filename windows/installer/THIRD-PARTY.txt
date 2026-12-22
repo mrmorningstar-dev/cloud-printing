@@ -1,0 +1,8 @@
+Cloud Printing contains these components:
+
+PDFium, https://pdfium.googlesource.com/pdfium/
+Copyright The PDFium Authors. Apache License 2.0 and BSD 3-Clause License.
+Built by https://github.com/bblanchon/pdfium-binaries (MIT License).
+
+.NET, https://github.com/dotnet/runtime
+Copyright (c) .NET Foundation and Contributors. MIT License.

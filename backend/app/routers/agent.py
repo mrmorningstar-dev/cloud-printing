@@ -16,7 +16,7 @@ from ..config import get_settings
 from ..db import Db, now
 from ..deps import CurrentAgent
 from ..errors import ApiError, not_found
-from ..jobs import Capabilities, lock_job, move
+from ..jobs import Capabilities, lock_job, move, record
 from ..models import Agent, JobState, Printer, PrinterAccess, PrintJob, User
 from ..security import new_token, token_hash
 
@@ -39,7 +39,10 @@ class StatusReport(BaseModel):
     claim_token: str = Field(max_length=100)
     # claimed / printing: still working, keep the job reserved.
     # queued: give the job back; allowed only before printing starts.
-    state: Literal["claimed", "printing", "queued", "completed", "failed", "needs_attention"]
+    # cancelled: removed from the Windows queue, because the user asked for it.
+    state: Literal[
+        "claimed", "printing", "queued", "completed", "failed", "needs_attention", "cancelled"
+    ]
     message: str = Field("", max_length=300)
 
 
@@ -152,11 +155,18 @@ async def report_status(job_id: uuid.UUID, body: StatusReport, agent: CurrentAge
     )
     if not claim_ok:
         raise ApiError(409, "claim_lost", "This claim has ended. Do not print the job.")
+    if body.state == JobState.cancelled and not job.cancel_requested:
+        raise ApiError(409, "wrong_state", "Nobody asked to cancel this job.")
     if body.state != job.state:
         await move(db, job, JobState(body.state), body.message)
+    elif body.message != job.message and job.state == JobState.printing:
+        # The printer needs something, such as paper, or it does not need it any more.
+        job.message = body.message
+        record(db, job)
     if job.state == JobState.claimed:
         job.lease_expires_at = now() + timedelta(seconds=s.claim_lease_seconds)
     elif job.state == JobState.printing:
         job.lease_expires_at = now() + timedelta(seconds=s.printing_timeout_seconds)
     await commit(db)
-    return {"state": job.state}
+    # True: remove the job from the printer if it is still there, and report `cancelled`.
+    return {"state": job.state, "cancel": job.cancel_requested and job.state == JobState.printing}

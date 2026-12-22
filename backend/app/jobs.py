@@ -1,5 +1,6 @@
 """The life of a print job: allowed state changes, settings checks and cleanup rules."""
 
+import math
 import re
 import uuid
 from datetime import timedelta
@@ -23,7 +24,8 @@ ALLOWED: dict[str, set[JobState]] = {
     # Nothing was printed yet, so a claimed job may safely go back to the queue.
     S.claimed: {S.printing, S.queued, S.failed, S.cancelled},
     # From here paper may have come out, so the job never returns to the queue by itself.
-    S.printing: {S.completed, S.failed, S.needs_attention},
+    # Only the PC can end it, also after the user asked to cancel.
+    S.printing: {S.completed, S.failed, S.needs_attention, S.cancelled},
     # The PC lost its connection and reports the real result later.
     S.needs_attention: {S.completed, S.failed},
 }
@@ -33,9 +35,17 @@ class PrintSettings(BaseModel):
     copies: int = Field(1, ge=1, le=99)
     color: bool = False
     duplex: Literal["none", "long_edge", "short_edge"] = "none"
-    paper_size: str = Field("A4", max_length=50)
+    paper_size: str | None = Field(None, max_length=50, description="Empty: the printer's own")
     orientation: Literal["auto", "portrait", "landscape"] = "auto"
     page_range: str | None = Field(None, max_length=200, examples=["1-3,5"])
+    # shrink: 100%, but smaller when the page would not fit inside the printer's margins.
+    # fit: as large as those margins allow. actual: always 100%, so edges can be cut off.
+    scale: Literal["shrink", "fit", "actual", "custom"] = "shrink"
+    scale_percent: int = Field(100, ge=10, le=400, description="Used when scale is custom")
+    pages_per_sheet: Literal[1, 2, 4, 6, 9, 16] = 1
+    collate: bool = True
+    quality: Literal["draft", "normal", "high"] = "normal"
+    tray: str | None = Field(None, max_length=50, description="Empty: the printer chooses")
 
     @field_validator("page_range")
     @classmethod
@@ -50,6 +60,7 @@ class Capabilities(BaseModel):
     color: bool = False
     duplex: bool = False
     paper_sizes: list[str] = Field(default_factory=list, max_length=300)
+    trays: list[str] = Field(default_factory=list, max_length=100)
 
 
 def parse_ranges(text: str) -> list[tuple[int, int]]:
@@ -66,13 +77,14 @@ def parse_ranges(text: str) -> list[tuple[int, int]]:
 
 
 def count_pages(settings: PrintSettings, page_count: int) -> int:
-    """Pages that will be printed. Raises ValueError when the range is outside the file."""
-    if not settings.page_range:
-        return page_count * settings.copies
-    ranges = parse_ranges(settings.page_range)
-    if max(last for _, last in ranges) > page_count:
-        raise ValueError(f"The file has only {page_count} pages.")
-    return sum(last - first + 1 for first, last in ranges) * settings.copies
+    """Printed sides of paper. Raises ValueError when the range is outside the file."""
+    selected = page_count
+    if settings.page_range:
+        ranges = parse_ranges(settings.page_range)
+        if max(last for _, last in ranges) > page_count:
+            raise ValueError(f"The file has only {page_count} pages.")
+        selected = sum(last - first + 1 for first, last in ranges)
+    return math.ceil(selected / settings.pages_per_sheet) * settings.copies
 
 
 def check_supported(settings: PrintSettings, printer: Printer) -> None:
@@ -82,8 +94,10 @@ def check_supported(settings: PrintSettings, printer: Printer) -> None:
         problem = "This printer cannot print in colour."
     elif settings.duplex != "none" and not can.duplex:
         problem = "This printer cannot print on both sides."
-    elif can.paper_sizes and settings.paper_size not in can.paper_sizes:
+    elif settings.paper_size and settings.paper_size not in can.paper_sizes:
         problem = f"This printer does not have the paper size {settings.paper_size}."
+    elif settings.tray and settings.tray not in can.trays:
+        problem = f"This printer does not have the tray {settings.tray}."
     if problem:
         raise ApiError(422, "not_supported_by_printer", problem)
 
@@ -186,7 +200,8 @@ def job_view(job: PrintJob, printer_name: str, document: Document) -> dict[str, 
         "page_count": document.page_count,
         "printed_pages": job.pages,
         "settings": job.settings,
-        "can_cancel": S.cancelled in ALLOWED.get(job.state, set()),
+        "can_cancel": S.cancelled in ALLOWED.get(job.state, set()) and not job.cancel_requested,
+        "cancel_requested": job.cancel_requested,
         "can_retry": can_retry,
         "created_at": job.created_at,
         "updated_at": job.updated_at,

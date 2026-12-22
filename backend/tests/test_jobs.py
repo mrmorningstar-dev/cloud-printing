@@ -52,6 +52,39 @@ async def test_full_job(owner, pc, printer, db):
     assert await files_left(job["id"], db) == [None, None]
 
 
+async def test_printer_messages_reach_the_user(owner, pc, printer):
+    job = await owner.print(printer)
+    claim = await pc.claim()
+    await pc.report(claim, "printing")
+    for _ in range(2):
+        await pc.report(claim, "printing", "Out of paper.")
+    job = await owner.job(job["id"])
+    assert (job["state"], job["message"]) == ("printing", "Out of paper.")
+    assert [e["message"] for e in job["events"]].count("Out of paper.") == 1
+    await pc.report(claim, "printing")
+    assert (await owner.job(job["id"]))["message"] == ""
+
+
+async def test_all_print_settings_reach_the_pc(owner, pc, printer):
+    settings = {
+        "copies": 2,
+        "color": False,
+        "duplex": "short_edge",
+        "paper_size": "Letter",
+        "orientation": "landscape",
+        "page_range": "1-5",
+        "scale": "custom",
+        "scale_percent": 80,
+        "pages_per_sheet": 2,
+        "collate": False,
+        "quality": "high",
+        "tray": "Tray 2",
+    }
+    job = await owner.print(printer, pdf(6), settings=settings)
+    assert job["printed_pages"] == 6  # 5 pages fill 3 sides, twice
+    assert (await pc.claim())["settings"] == settings
+
+
 async def test_double_tap_prints_once(owner, printer):
     body = {
         "printer_id": printer,
@@ -107,6 +140,9 @@ async def test_rejected_files(owner, printer, content, options, message, db):
     [
         ({"settings": {"color": True}}, 422),  # not a colour printer
         ({"settings": {"paper_size": "A3"}}, 422),
+        ({"settings": {"tray": "Tray 9"}}, 422),
+        ({"settings": {"scale": "custom", "scale_percent": 500}}, 422),
+        ({"settings": {"pages_per_sheet": 3}}, 422),
         ({"settings": {"page_range": "3-1"}}, 422),
         ({"settings": {"page_range": "0"}}, 422),
         ({"settings": {"copies": 0}}, 422),
@@ -199,9 +235,33 @@ async def test_cancel(owner, pc, printer):
     await owner.post(f"/jobs/{claimed['id']}/cancel")
     assert (await pc.report(claim, "printing")).status_code == 409  # so nothing prints
 
-    started = await owner.print(printer)
-    await pc.report(await pc.claim(), "printing")
-    assert (await owner.post(f"/jobs/{started['id']}/cancel")).status_code == 409
+
+async def test_cancel_while_printing(owner, pc, printer):
+    job = await owner.print(printer)
+    claim = await pc.claim()
+    assert (await pc.report(claim, "printing")).json() == {"state": "printing", "cancel": False}
+    # Only the user can cancel, not the PC by itself.
+    assert (await pc.report(claim, "cancelled")).status_code == 409
+
+    asked = (await owner.post(f"/jobs/{job['id']}/cancel")).json()
+    assert (asked["state"], asked["cancel_requested"], asked["can_cancel"]) == (
+        "printing",
+        True,
+        False,
+    )
+    assert (await owner.post(f"/jobs/{job['id']}/cancel")).status_code == 200  # a second tap
+    assert (await pc.report(claim, "printing", "Out of paper.")).json()["cancel"] is True
+    assert (await pc.report(claim, "cancelled", "Cancelled by you.")).status_code == 200
+    assert (await owner.job(job["id"]))["state"] == "cancelled"
+
+
+async def test_cancel_can_be_too_late(owner, pc, printer):
+    job = await owner.print(printer)
+    claim = await pc.claim()
+    await pc.report(claim, "printing")
+    await owner.post(f"/jobs/{job['id']}/cancel")
+    await pc.report(claim, "completed")
+    assert (await owner.job(job["id"]))["state"] == "completed"
 
 
 async def test_waiting_jobs_expire(owner, printer, db):

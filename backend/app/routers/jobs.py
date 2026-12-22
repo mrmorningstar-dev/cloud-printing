@@ -12,13 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from .. import storage
-from ..bus import commit
+from ..bus import agent_channel, announce, commit
 from ..config import get_settings
 from ..db import Db, now
 from ..deps import CurrentUser, UserPrinter, get_printer
 from ..errors import ApiError, not_found
 from ..jobs import PrintSettings, check_supported, job_view, lock_job, move, record
-from ..models import ACTIVE_STATES, Document, JobEvent, JobState, PrintJob, User
+from ..models import ACTIVE_STATES, Document, JobEvent, JobState, Printer, PrintJob, User
 
 router = APIRouter(prefix="/jobs", tags=["print jobs"])
 
@@ -206,7 +206,14 @@ async def show_job(job_id: uuid.UUID, user: CurrentUser, db: Db) -> dict:
 @router.post("/{job_id}/cancel")
 async def cancel_job(job_id: uuid.UUID, user: CurrentUser, db: Db) -> dict:
     job = await own_job(db, user, job_id, lock=True)
-    if job.state != JobState.cancelled:
+    if job.state == JobState.printing:
+        # The document is at the PC, for example waiting for paper. The PC stops it.
+        if not job.cancel_requested:
+            job.cancel_requested = True
+            agent_id = await db.scalar(select(Printer.agent_id).where(Printer.id == job.printer_id))
+            announce(db, agent_channel(agent_id), "job.cancel", job_id=str(job.id))
+            await commit(db)
+    elif job.state != JobState.cancelled:
         await move(db, job, JobState.cancelled, "Cancelled by you.")
         await commit(db)
     return job_view(job, job.printer.display_name, job.document)

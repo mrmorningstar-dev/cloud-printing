@@ -62,7 +62,8 @@ uv run ruff check .
   Print. Upload the file to the link in the answer, then call `/v1/jobs/{id}/uploaded`.
 - **Printer PC:** get a successful answer to `printing` *before* sending anything to the printer.
   After a `claim_lost` answer, do not print. After a crash, report `needs_attention` for any job
-  that may already have printed.
+  that may already have printed. When an answer says `"cancel": true`, take the job out of the
+  print queue and report `cancelled`.
 - **Live messages** on `/v1/live` are hints. After reconnecting, load the current state again.
 
 ## Run it on a server

@@ -5,3 +5,6 @@ __pycache__/
 .ruff_cache/
 fake-agent/
 backups/
+bin/
+obj/
+/windows/dist/

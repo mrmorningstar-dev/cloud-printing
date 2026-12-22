@@ -113,8 +113,7 @@ async def print_test_page(printer_id: uuid.UUID, user: CurrentUser, db: Db) -> d
     )
     db.add(document)
     await db.flush()
-    sizes = p.capabilities.get("paper_sizes") or ["A4"]
-    settings = PrintSettings(paper_size="A4" if "A4" in sizes else sizes[0])
+    settings = PrintSettings()
     job = PrintJob(
         user_id=user.id,
         printer_id=p.id,

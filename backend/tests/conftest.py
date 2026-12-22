@@ -172,7 +172,12 @@ def sign_up(mails):
 
 PRINTER = {
     "local_name": "HP LaserJet",
-    "capabilities": {"color": False, "duplex": True, "paper_sizes": ["A4", "Letter"]},
+    "capabilities": {
+        "color": False,
+        "duplex": True,
+        "paper_sizes": ["A4", "Letter"],
+        "trays": ["Tray 1", "Tray 2"],
+    },
 }
 
 

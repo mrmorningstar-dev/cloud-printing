@@ -225,8 +225,9 @@ class PrintJob(Base):
     settings: Mapped[dict[str, Any]]
     state: Mapped[str] = mapped_column(String(20))
     message: Mapped[str] = mapped_column(String(300), default="")
-    pages: Mapped[int | None]  # printed pages: selected pages x copies
+    pages: Mapped[int | None]  # printed sides of paper, all copies together
     attempts: Mapped[int] = mapped_column(default=0)
+    cancel_requested: Mapped[bool] = mapped_column(default=False)  # the PC has to stop it
     claim_token_hash: Mapped[str | None] = mapped_column(String(64))
     lease_expires_at: Mapped[datetime | None]
     expires_at: Mapped[datetime]
