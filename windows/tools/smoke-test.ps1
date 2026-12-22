@@ -62,10 +62,13 @@ Wait-Result 'Windows printed it'
 
 # The same with an account like that of the service, while nobody is signed in to it. This is
 # not a real service, so Windows reports a failed start, but it prints before that.
-sc.exe create CloudPrintingSmoke binPath= "\"$exe\" print \"$folder\request.json\"" obj= 'NT SERVICE\CloudPrintingSmoke' | Out-Null
-sc.exe start CloudPrintingSmoke | Out-Null
+$command = 'cmd.exe /c ""{0}" print "{1}\request.json" > "{1}\service.txt" 2>&1"' -f $exe, $folder
+$null = New-Service CloudPrintingSmoke -BinaryPathName $command
+sc.exe config CloudPrintingSmoke obj= 'NT SERVICE\CloudPrintingSmoke'
+sc.exe start CloudPrintingSmoke
+Get-Content "$folder\service.txt"
 Wait-Result 'a service account can print'
-sc.exe delete CloudPrintingSmoke | Out-Null
+sc.exe delete CloudPrintingSmoke
 
 Install # an update while the service runs
 Check 'update keeps the service' ([bool](Get-Service CloudPrinting))
