@@ -1,0 +1,9 @@
+# Added to docker-compose.prod.yml on a server where Tailscale provides the HTTPS address.
+# Nothing is open to the network: only Tailscale, on the same server, reaches this port.
+services:
+  caddy:
+    ports: !override ["127.0.0.1:${LOCAL_PORT:?}:80"]
+    environment:
+      SITE_ADDRESS: ":80"
+      # Requests arrive from Tailscale, which passes on the visitor's address.
+      TRUSTED_PROXIES: private_ranges

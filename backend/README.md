@@ -67,16 +67,28 @@ uv run ruff check .
 
 ## Run it on a server
 
-`docker-compose.prod.yml` runs everything on one Linux server with Docker, and gets an HTTPS
-certificate by itself. You need a domain name that points to the server, with ports 80 and 443
-open and not used by another program.
+`docker-compose.prod.yml` runs everything on one Linux server with Docker. The setup script
+writes new passwords to `.env`, which only stays on the server, and starts everything.
+
+**With Tailscale**, no domain or open ports are needed. It can run next to other services:
+
+```sh
+sh server-setup.sh tailscale
+sudo tailscale serve --bg --https=8443 http://127.0.0.1:8200
+```
+
+Only devices in your Tailscale network can then open `https://SERVER.TAILNET.ts.net:8443`. To open
+the same address to everyone, use `tailscale funnel` with the same options instead of `serve`.
+
+**With a domain** that points to the server, and ports 80 and 443 open and not used by another
+program, the backend gets its own HTTPS certificate:
 
 ```sh
 sh server-setup.sh api.example.com https://app.example.com
 ```
 
-The first value is the server's address and the second is the website's. The script writes the
-passwords to `.env`, which only stays on the server, and starts everything.
+To move from Tailscale to a domain, change `COMPOSE_FILE` to `docker-compose.prod.yml` in `.env`,
+set `API_DOMAIN` and `WEB_URL`, and run `docker compose up -d`.
 
 | Task | Command, in this folder |
 | --- | --- |

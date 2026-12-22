@@ -1,4 +1,10 @@
-{$API_DOMAIN} {
+{
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES}
+	}
+}
+
+{$SITE_ADDRESS} {
 	# Temporary upload and download links. The storage checks their signature itself.
 	handle /cloud-printing/* {
 		header X-Content-Type-Options nosniff
