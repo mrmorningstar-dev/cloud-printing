@@ -81,6 +81,9 @@ async def test_other_websites_cannot_make_changes(owner):
     for headers in ({"Origin": "https://evil.test"}, {"Origin": "null"}):
         r = await owner.post("/auth/logout", headers=headers)
         assert r.json()["error"]["code"] == "bad_origin"
+    docs_page = {"Origin": "http://api.test"}
+    r = await owner.post("/auth/change-password", headers=docs_page, json={})
+    assert r.status_code == 422  # it got past the check
     del owner.headers["Origin"]
     assert (await owner.post("/auth/logout")).status_code == 403
 

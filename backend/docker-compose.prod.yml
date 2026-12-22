@@ -1,0 +1,111 @@
+# Runs everything on one server, with HTTPS. Use ./server-setup.sh the first time:
+# it writes the .env file that this file reads its settings from.
+name: cloud-printing
+
+x-service: &service
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+
+x-app: &app
+  <<: *service
+  build: .
+  image: cloud-printing-backend
+  environment:
+    DATABASE_URL: postgresql+asyncpg://printing:${POSTGRES_PASSWORD:?}@postgres:5432/printing
+    REDIS_URL: redis://redis:6379/0
+    SECRET_KEY: ${SECRET_KEY:?}
+    WEB_URL: ${WEB_URL:?}
+    S3_ENDPOINT_URL: http://storage:8333
+    S3_PUBLIC_ENDPOINT_URL: https://${API_DOMAIN:?}
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    MAIL_FROM: ${MAIL_FROM:-Cloud Printing <no-reply@localhost>}
+    # Only Caddy can reach the API, so the visitor address that it passes on is trusted.
+    FORWARDED_ALLOW_IPS: "*"
+
+services:
+  # The only service that the internet can reach. It gets and renews the HTTPS certificate.
+  caddy:
+    <<: *service
+    image: caddy:2-alpine
+    environment: { API_DOMAIN: "${API_DOMAIN:?}" }
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+  api:
+    <<: *app
+    depends_on: &ready
+      setup: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+
+  worker:
+    <<: *app
+    command: python -m app.worker
+    depends_on: *ready
+
+  # Updates the database tables and the storage bucket, then stops.
+  setup:
+    <<: *app
+    restart: "no"
+    command: sh -c "alembic upgrade head && python -m app.storage"
+    depends_on:
+      postgres: { condition: service_healthy }
+      storage: { condition: service_healthy }
+
+  postgres:
+    <<: *service
+    image: postgres:18-alpine
+    environment: { POSTGRES_USER: printing, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}" }
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready -U printing -h 127.0.0.1
+      interval: 5s
+      retries: 30
+
+  # One database copy a day in ./backups. Each weekday has its own file, which is
+  # replaced a week later.
+  backup:
+    <<: *service
+    image: postgres:18-alpine
+    environment: { PGPASSWORD: "${POSTGRES_PASSWORD:?}" }
+    volumes: ["./backups:/backups"]
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        while true; do
+          file=/backups/printing-$$(date +%a).dump
+          pg_dump -h postgres -U printing -Fc printing -f $$file.new && mv $$file.new $$file
+          sleep 86400
+        done
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  redis:
+    <<: *service
+    image: redis:8-alpine
+
+  storage:
+    <<: *service
+    image: chrislusf/seaweedfs:latest@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef  # 4.59
+    command: server -s3 -filer.encryptVolumeData -dir=/data -ip=storage -ip.bind=0.0.0.0 -volume.max=20
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?}
+    volumes: ["storage:/data"]
+    healthcheck:
+      test: nc -z 127.0.0.1 8333
+      interval: 5s
+      retries: 30
+
+volumes:
+  caddy:
+  postgres:
+  storage:

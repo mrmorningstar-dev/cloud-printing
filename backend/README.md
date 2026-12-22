@@ -65,12 +65,31 @@ uv run ruff check .
   that may already have printed.
 - **Live messages** on `/v1/live` are hints. After reconnecting, load the current state again.
 
-## Going live
+## Run it on a server
 
-Settings are environment variables, listed in `app/config.py`. Before real users:
+`docker-compose.prod.yml` runs everything on one Linux server with Docker, and gets an HTTPS
+certificate by itself. You need a domain name that points to the server, with ports 80 and 443
+open and not used by another program.
 
-- Set a new `SECRET_KEY` (`openssl rand -hex 32`), and keep `COOKIE_SECURE` on.
-- Put HTTPS in front of the API, and set `FORWARDED_ALLOW_IPS` to that proxy's address, so that
-  rate limits see each visitor's own address.
-- Set `SMTP_HOST`. Without it, sign-up and password links are written to the log.
-- Use a private bucket with encryption switched on, and a PostgreSQL with daily backups.
+```sh
+sh server-setup.sh api.example.com https://app.example.com
+```
+
+The first value is the server's address and the second is the website's. The script writes the
+passwords to `.env`, which only stays on the server, and starts everything.
+
+| Task | Command, in this folder |
+| --- | --- |
+| Is everything running? | `docker compose ps -a` (`setup` should say `Exited (0)`) |
+| Read the logs | `docker compose logs -f api worker` |
+| Update after copying new code | `docker compose up -d --build` |
+| Bring back a database copy | `docker compose exec -T backup sh -c 'pg_restore -h postgres -U printing -d printing --clean /backups/printing-Mon.dump'` |
+
+Before real users:
+
+- Fill in the email settings in `.env`, then run `docker compose up -d`. Without them, sign-up and
+  password links are written to the API's log.
+- Copy the `backups` folder and `.env` to another place regularly. The daily database copies are on
+  the same server, so they do not help if the whole server is lost.
+
+All settings are listed in `app/config.py`.

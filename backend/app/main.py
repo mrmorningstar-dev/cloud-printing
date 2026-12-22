@@ -32,10 +32,12 @@ install_error_handlers(app)
 async def block_other_websites(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    """CSRF protection: a change made with a session cookie must come from our own website."""
+    """CSRF protection: a change made with a session cookie must come from our own pages."""
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
-        trusted = origin in get_settings().allowed_origins
+        # The API's own pages, such as /docs, are trusted too.
+        own = origin is not None and origin.partition("://")[2] == request.headers.get("host")
+        trusted = own or origin in get_settings().allowed_origins
         if not trusted and (origin or SESSION_COOKIE in request.cookies):
             return JSONResponse(error_body("bad_origin", "This request was blocked."), 403)
     response = await call_next(request)
