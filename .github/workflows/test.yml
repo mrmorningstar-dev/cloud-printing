@@ -45,7 +45,12 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with: { dotnet-version: 10.0.x }
       - run: dotnet test CloudPrinting.Tests
-      - run: dotnet publish CloudPrinting -c Release -r win-x64 -o dist/files
+      - run: choco install nsis --yes --no-progress
+      - run: |
+          $env:PATH += ";${env:ProgramFiles(x86)}\NSIS"
+          & "$env:ProgramFiles\Git\bin\bash.exe" build.sh http://localhost:1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - run: tools/smoke-test.ps1 -Installer (Resolve-Path dist/CloudPrintingSetup.exe)
 
   release:
     needs: [backend, windows]
