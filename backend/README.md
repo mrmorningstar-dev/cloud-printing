@@ -91,11 +91,22 @@ sh server-setup.sh api.example.com https://app.example.com
 To move from Tailscale to a domain, change `COMPOSE_FILE` to `docker-compose.prod.yml` in `.env`,
 set `API_DOMAIN` and `WEB_URL`, and run `docker compose up -d`.
 
+**Automatic updates:** GitHub tests every push to `main`. When all tests pass, it moves the `release`
+branch to that commit. A server that follows this branch installs it within a few minutes:
+
+```sh
+sudo sh auto-update.sh on
+```
+
+A failed build leaves the running version as it is. Before each update the database is copied to
+`backups/before-update.dump`.
+
 | Task | Command, in this folder |
 | --- | --- |
 | Is everything running? | `docker compose ps -a` (`setup` should say `Exited (0)`) |
 | Read the logs | `docker compose logs -f api worker` |
-| Update after copying new code | `docker compose up -d --build` |
+| Update by hand | `git pull && docker compose up -d --build` |
+| See the automatic updates | `journalctl -u cloud-printing-update` |
 | Bring back a database copy | `docker compose exec -T backup sh -c 'pg_restore -h postgres -U printing -d printing --clean /backups/printing-Mon.dump'` |
 
 Before real users:

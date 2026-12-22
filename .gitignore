@@ -8,3 +8,5 @@ backups/
 bin/
 obj/
 /windows/dist/
+.deployed
+.update-failed
