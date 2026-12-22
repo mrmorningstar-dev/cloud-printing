@@ -25,6 +25,8 @@ The installer is not signed yet, so Windows shows a SmartScreen warning.
 powershell -ExecutionPolicy Bypass -File tools\try-it.ps1 -Server https://address-of-your-backend
 ```
 
+No printer on this PC? `tools\test-printer.ps1` adds one that saves its pages as a PDF file.
+
 ## How it works
 
 `CloudPrinting.exe` has three modes: `setup` connects the PC to an account, `service` runs in the

@@ -21,9 +21,12 @@ internal sealed class WindowsPrinting(DataFolder data, ILogger<WindowsPrinting> 
         [31] = "Envelope C6", [66] = "A2", [70] = "A6",
     };
 
-    /// <summary>These open a window or write a file, so nobody would ever see the result.</summary>
+    /// <summary>
+    /// These open a window or do not print. "Microsoft Print to PDF" normally has the port
+    /// PORTPROMPT:. With a fixed file as its port it asks nothing, so then it may be used.
+    /// </summary>
     private static readonly string[] VirtualPorts = ["PORTPROMPT:", "FILE:", "NUL:", "SHRFAX:", "XPSPORT:"];
-    private static readonly string[] VirtualDrivers = ["Print to PDF", "XPS Document Writer", "OneNote", "Microsoft Shared Fax"];
+    private static readonly string[] VirtualDrivers = ["OneNote", "Microsoft Shared Fax"];
 
     public unsafe IReadOnlyList<PrinterInfo> ListPrinters()
     {

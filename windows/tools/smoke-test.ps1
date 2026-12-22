@@ -27,12 +27,10 @@ $others = (Get-Acl $data).Access.IdentityReference.Value |
     Where-Object { $_ -notin 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators', 'NT SERVICE\CloudPrinting' }
 Check "only Windows, administrators and the service can open the data: $others" (-not $others)
 
-# A printer that writes to a file without asking.
-$folder = "$env:SystemDrive\cloud-printing-smoke-test" # the spooler does not know the short names in TEMP
-$null = New-Item -ItemType Directory $folder
-$result = "$folder\result.pdf"
-Add-PrinterPort -Name $result
-Add-Printer -Name 'Smoke test' -DriverName 'Microsoft Print To PDF' -PortName $result
+& "$PSScriptRoot\test-printer.ps1"
+$printer = 'Cloud test printer'
+$folder = "$env:SystemDrive\CloudPrintingTest"
+$result = "$folder\printed.pdf"
 $pdf = @'
 %PDF-1.4
 1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
@@ -46,17 +44,28 @@ trailer <</Root 1 0 R>>
 '@
 [IO.File]::WriteAllText("$folder\in.pdf", $pdf)
 $request = @{
-    printer = 'Smoke test'; document = 'smoke'; file = "$folder\in.pdf"
+    printer = $printer; document = 'smoke'; file = "$folder\in.pdf"
     settings = @{ copies = 1; pages_per_sheet = 2; paper_size = 'A4'; color = $true }
 }
 [IO.File]::WriteAllText("$folder\request.json", (ConvertTo-Json $request))
+
+function Wait-Result([string]$What) {
+    for ($i = 0; $i -lt 30 -and -not ((Test-Path $result) -and (Get-Item $result).Length -gt 500 -and -not (Get-PrintJob -PrinterName $printer)); $i++) { Start-Sleep 1 }
+    Get-PrintJob -PrinterName $printer | Format-List Id, UserName, JobStatus, PagesPrinted, Size | Out-String | Write-Host
+    Check $What ((Test-Path $result) -and (Get-Item $result).Length -gt 500)
+    Remove-Item $result
+}
+
 $lines = & $exe print "$folder\request.json" | Out-String
-Write-Host $lines
-Check 'three pages fill two sides' ($lines -match '(?s)started \d+\s+page\s+page\s+done')
-for ($i = 0; $i -lt 30 -and (Get-PrintJob -PrinterName 'Smoke test'); $i++) { Start-Sleep 1 }
-Get-PrintJob -PrinterName 'Smoke test' | Format-List Id, JobStatus, PagesPrinted, TotalPages, Size
-Get-ChildItem $folder | Format-Table Name, Length
-Check 'Windows printed it' ((Test-Path $result) -and (Get-Item $result).Length -gt 500)
+Check "three pages fill two sides: $lines" ($lines -match '(?s)started \d+\s+page\s+page\s+done')
+Wait-Result 'Windows printed it'
+
+# The same with an account like that of the service, while nobody is signed in to it. This is
+# not a real service, so Windows reports a failed start, but it prints before that.
+sc.exe create CloudPrintingSmoke binPath= "\"$exe\" print \"$folder\request.json\"" obj= 'NT SERVICE\CloudPrintingSmoke' | Out-Null
+sc.exe start CloudPrintingSmoke | Out-Null
+Wait-Result 'a service account can print'
+sc.exe delete CloudPrintingSmoke | Out-Null
 
 Install # an update while the service runs
 Check 'update keeps the service' ([bool](Get-Service CloudPrinting))
@@ -65,3 +74,6 @@ Start-Process "$env:ProgramFiles\Cloud Printing\Uninstall.exe" '/S' -Wait
 for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
 Check 'uninstall removes the program' (-not (Test-Path $exe))
 Check 'uninstall removes the service' (-not (Get-Service CloudPrinting -ErrorAction SilentlyContinue))
+& "$PSScriptRoot\test-printer.ps1" -Remove
+Check 'test printer is removed' (-not (Get-Printer -Name $printer -ErrorAction SilentlyContinue))
+exit 0 # sc.exe above leaves its own exit code behind
