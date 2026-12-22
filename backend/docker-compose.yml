@@ -1,0 +1,81 @@
+# Everything needed to run the backend on one computer. For development only:
+# the passwords are public, and nothing here uses HTTPS.
+#   docker compose up --build
+# API docs: http://localhost:8000/docs    Emails: http://localhost:8025
+name: cloud-printing
+
+x-app: &app
+  build: .
+  image: cloud-printing-backend
+  environment: &app-env
+    DATABASE_URL: postgresql+asyncpg://printing:printing@postgres:5432/printing
+    REDIS_URL: redis://redis:6379/0
+    SECRET_KEY: development-only-development-only-0000
+    WEB_URL: http://localhost:3000
+    COOKIE_SECURE: "false"
+    S3_ENDPOINT_URL: http://storage:8333
+    S3_PUBLIC_ENDPOINT_URL: http://localhost:8333
+    S3_ACCESS_KEY: local-access-key
+    S3_SECRET_KEY: local-secret-key
+    SMTP_HOST: mail
+    SMTP_PORT: "1025"
+    SMTP_STARTTLS: "false"
+
+services:
+  api:
+    <<: *app
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: &ready
+      setup: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+
+  worker:
+    <<: *app
+    command: python -m app.worker
+    depends_on: *ready
+
+  # Creates the database tables and the storage bucket, then stops.
+  setup:
+    <<: *app
+    command: sh -c "alembic upgrade head && python -m app.storage"
+    depends_on:
+      postgres: { condition: service_healthy }
+      storage: { condition: service_healthy }
+
+  postgres:
+    image: postgres:18-alpine
+    environment: { POSTGRES_USER: printing, POSTGRES_PASSWORD: printing }
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready -U printing -h 127.0.0.1
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    ports: ["127.0.0.1:6379:6379"]
+
+  # A small S3-compatible file store. Use a managed one in production.
+  storage:
+    image: chrislusf/seaweedfs:latest@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef  # 4.59
+    command: server -s3 -dir=/data -ip=storage -ip.bind=0.0.0.0 -volume.max=20
+    environment:
+      AWS_ACCESS_KEY_ID: local-access-key
+      AWS_SECRET_ACCESS_KEY: local-secret-key
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: ["storage:/data"]
+    healthcheck:
+      # Any answer, even "access denied", means that it is ready.
+      test: nc -z 127.0.0.1 8333
+      interval: 2s
+      retries: 30
+
+  # Catches every email the backend sends, so that you can open the links.
+  mail:
+    image: axllent/mailpit:v1.35
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+
+volumes:
+  postgres:
+  storage:

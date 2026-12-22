@@ -1,0 +1,52 @@
+[project]
+name = "cloud-printing-backend"
+version = "0.1.0"
+description = "Cloud printing service: API and background worker"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.168",
+    "uvicorn[standard]>=0.58",
+    "sqlalchemy[asyncio]>=2.1",
+    "asyncpg>=0.32",
+    "alembic>=1.20",
+    "redis>=5.3",
+    "pydantic[email]>=2.14",
+    "pydantic-settings>=2.16",
+    "argon2-cffi>=25.1",
+    "boto3>=1.45",
+    "pypdf>=7.4",
+    "pillow>=13.0",
+    "aiosmtplib>=5.1",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29",
+    "moto[server,s3]>=5.2",
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "ruff>=0.17",
+    "websockets>=17.4",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "RUF"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+"tools/*" = ["S"]
+"migrations/versions/*" = ["E501"]
